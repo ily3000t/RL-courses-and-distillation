@@ -575,3 +575,20 @@ $suite = 'runs/stage2-offline-full-pool-v1'
 The runner trains only the new full-pool arm. All three arms use a new
 96-scenario stress catalog. The primary result compares full-pool BC
 with the two fixed random controls averaged within each seed and scene.
+
+### Compare 16 and 72 correction draws per batch
+
+Reuse the original 16-draw checkpoints for both fixed random subsets and
+the matched full pool. Train 72-draw counterparts with the same 240
+ordinary rows, 2,000 updates, and correction loss mass of 16 rows.
+The first 16 draws and ordinary minibatches use the original random
+stream. The extra 56 draws use a separate seeded stream. The primary
+contrast compares the change from more draws in the full pool with
+the mean change in the two random subsets.
+
+```powershell
+$python = 'E:\Programs\EnvAnaconda3\envs\pytorch\python.exe'
+$suite = 'runs/stage2-offline-correction-exposure-v1'
+& $python -B -m rl_courses freeze-exposure --reference runs/stage2-offline-full-pool-v1 --output $suite
+& $python -B -m rl_courses run-exposure --suite $suite --workers 8
+```

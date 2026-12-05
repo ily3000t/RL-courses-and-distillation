@@ -32,6 +32,15 @@ class DistillationTest(unittest.TestCase):
         self.assertEqual(equal[1, 1].item(), 0.0)
         self.assertEqual(correction_bc_loss(actions, labels, 1, "acceleration-equal").item(), 2.25)
 
+    def test_more_draws_keep_the_correction_loss_and_gradient_weight(self):
+        actions = torch.tensor([[2.0, 2.0], [1.0, 4.0], [-0.5, 3.0]], requires_grad=True)
+        targets = torch.zeros_like(actions)
+        baseline = correction_bc_loss(actions, targets, 1, "acceleration-equal")
+        repeated = torch.cat((actions[:1], actions[1:].repeat(4, 1)))
+        expanded = correction_bc_loss(repeated, torch.zeros_like(repeated), 1, "acceleration-equal", correction_mass=2)
+        torch.testing.assert_close(expanded, baseline)
+        torch.testing.assert_close(torch.autograd.grad(expanded, actions)[0], torch.autograd.grad(baseline, actions)[0])
+
     def test_gaussian_loss_matches_teacher_to_student_kl(self):
         teacher = torch.tensor([[0.0, 0.0]])
         unit_scale = torch.zeros_like(teacher)
