@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from hashlib import sha256
 import json
+from math import lcm
 from pathlib import Path
 
 import numpy as np
@@ -118,6 +119,17 @@ def sample_control_clips(clips, seed):
     sample = [pools[key][index] for key, count in sorted(quotas.items())
               for index in rng.choice(len(pools[key]), count, replace=False)]
     return sorted(sample, key=lambda clip: (clip.pilot_seed, clip.scene_id))
+
+
+def matched_full_pool_weights(clips):
+    """Weight each row so the full pool has the random controls' stratum masses."""
+    strata = [(clip.pilot_seed, len(clip.steps)) for clip in clips]
+    totals = Counter(strata)
+    quotas = Counter(key for key, clip in zip(strata, clips, strict=True) if clip.selected)
+    if not quotas or totals.keys() != quotas.keys():
+        raise ValueError("Every full-pool stratum needs a positive random-control quota.")
+    scale = lcm(*totals.values())
+    return [quotas[key] * (scale // totals[key]) for key in strata for _ in range(key[1])]
 
 
 def write_correction_targets(output, samples, observation_fields):

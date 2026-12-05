@@ -555,3 +555,23 @@ demonstrations, loss weights, batch sizes, student seeds and update count.
 No online training is used. The new 96-scenario stress catalog is frozen
 before training. The primary paired comparison uses the screened arm and
 the mean of both random arms within each student seed and scenario.
+
+### Compare full-pool coverage at the original offline budget
+
+Use every eligible approach acceleration clip from the screening study.
+Match the two archived random subsets' correction sampling proportions
+by replay student seed and clip length. Every eligible row has positive
+sampling probability. The new arm uses the original loss, 16 correction
+draws per batch, and 2,000 offline updates. Per-row observed draw counts
+are saved next to each training run.
+
+```powershell
+$python = 'E:\Programs\EnvAnaconda3\envs\pytorch\python.exe'
+$suite = 'runs/stage2-offline-full-pool-v1'
+& $python -B -m rl_courses freeze-coverage --reference runs/stage2-offline-screening-v1 --output $suite
+& $python -B -m rl_courses run-coverage --suite $suite --workers 8
+```
+
+The runner trains only the new full-pool arm. All three arms use a new
+96-scenario stress catalog. The primary result compares full-pool BC
+with the two fixed random controls averaged within each seed and scene.

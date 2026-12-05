@@ -12,6 +12,7 @@ from stable_baselines3 import SAC
 from .actor_export import export_actor
 from .catalog import make_catalog, make_stress_holdout, serialize_catalog
 from .correction_replay import BRANCHES, run_correction_replay
+from .correction_coverage import freeze_coverage, run_coverage
 from .correction_targets import correction_replay_targets, write_correction_targets
 from .diagnostics import comparison_inputs, run_diagnostics
 from .distillation import CORRECTION_SUPERVISION, STUDENT_METHODS, student_config, train_offline
@@ -521,6 +522,15 @@ def run_screening_command(args):
     print(run_screening(args.suite.resolve(strict=True), args.workers, args.allow_dirty))
 
 
+def freeze_coverage_command(args):
+    print(freeze_coverage(args.reference.resolve(strict=True), args.seeds, args.stress_seed,
+                          args.stress_count, args.output, args.allow_dirty))
+
+
+def run_coverage_command(args):
+    print(run_coverage(args.suite.resolve(strict=True), args.workers, args.allow_dirty))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(required=True)
@@ -653,10 +663,21 @@ def main():
     screening_parser.add_argument("--workers", type=int, default=8)
     screening_parser.add_argument("--allow-dirty", action="store_true")
     screening_parser.set_defaults(command=run_screening_command)
+    freeze_coverage_parser = commands.add_parser("freeze-coverage")
+    freeze_coverage_parser.add_argument("--reference", type=Path, required=True)
+    freeze_coverage_parser.add_argument("--seeds", type=int, nargs="+")
+    freeze_coverage_parser.add_argument("--stress-seed", type=int, default=20261210)
+    freeze_coverage_parser.add_argument("--stress-count", type=int, default=96)
+    freeze_coverage_parser.set_defaults(command=freeze_coverage_command)
+    coverage_parser = commands.add_parser("run-coverage")
+    coverage_parser.add_argument("--suite", type=Path, required=True)
+    coverage_parser.add_argument("--workers", type=int, default=8)
+    coverage_parser.add_argument("--allow-dirty", action="store_true")
+    coverage_parser.set_defaults(command=run_coverage_command)
     for command in (train_parser, eval_parser, report_parser, diagnose_parser, correction_parser, pre_wait_parser,
                     takeover_parser, waiting_parser, build_correction_parser, profile_parser,
                     collect_parser, sample_parser, relabel_parser, student_parser, distillation_parser, ablation_parser,
-                    freeze_warm_start, warm_start_report, freeze_screening_parser):
+                    freeze_warm_start, warm_start_report, freeze_screening_parser, freeze_coverage_parser):
         command.add_argument("--output", type=Path, required=True)
         command.add_argument("--allow-dirty", action="store_true")
     args = parser.parse_args()

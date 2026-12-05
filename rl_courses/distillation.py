@@ -65,7 +65,8 @@ def correction_bc_loss(actions, targets, ordinary_rows, supervision):
     return torch.cat((error[:ordinary_rows].mean(dim=-1), correction_error)).mean()
 
 
-def train_offline(config, catalog, seed, output, dataset, steps_per_scene, correction_directory=None, *, validate=True):
+def train_offline(config, catalog, seed, output, dataset, steps_per_scene, correction_directory=None, *,
+                  validate=True, correction_sampling_weights=None):
     start = perf_counter()
     settings = config["distillation"]
     env = MergeEnv(output, EnvConfig(**config["environment"]))
@@ -82,6 +83,15 @@ def train_offline(config, catalog, seed, output, dataset, steps_per_scene, corre
         if correction:
             verified = load_correction_targets(correction_directory, env.observation_space.shape, env.action_space.shape)
             corrected_obs, corrected_actions = [torch.as_tensor(array, device=model.device) for array in verified]
+        weight_boundaries = None
+        if correction_sampling_weights is not None:
+            if (not correction or len(correction_sampling_weights) != len(corrected_obs)
+                    or any(type(weight) is not int or weight <= 0 for weight in correction_sampling_weights)
+                    or sum(correction_sampling_weights) >= 2**31):
+                raise ValueError("Use one positive integer sampling weight per correction row and a 31-bit total.")
+            weight_boundaries = torch.tensor(correction_sampling_weights, device=model.device).cumsum(0)
+            sampling_limit = sum(correction_sampling_weights)
+            sampled_indices = []
         generator = torch.Generator(device=model.device).manual_seed(seed)
         optimizer = model.actor.optimizer
         validation = CheckpointEvaluation(env, catalog["validation"], settings["validate_every"], output) if validate else None
@@ -92,8 +102,12 @@ def train_offline(config, catalog, seed, output, dataset, steps_per_scene, corre
                                     device=model.device, generator=generator)
             obs_batch = observations[indices]
             if correction:
-                selected = torch.randint(len(corrected_obs), (correction_batch,),
+                bound = len(corrected_obs) if weight_boundaries is None else sampling_limit
+                selected = torch.randint(bound, (correction_batch,),
                                          device=model.device, generator=generator)
+                if weight_boundaries is not None:
+                    selected = torch.searchsorted(weight_boundaries, selected, right=True)
+                    sampled_indices.append(selected)
                 obs_batch = torch.cat((obs_batch, corrected_obs[selected]))
             mean, log_std, _ = model.actor.get_action_dist_params(obs_batch)
             if correction:
@@ -121,6 +135,10 @@ def train_offline(config, catalog, seed, output, dataset, steps_per_scene, corre
         if correction:
             summary.update(correction_dataset_rows=len(corrected_obs), correction_batch_size=correction_batch,
                            correction_draws=updates * correction_batch, correction_supervision=correction["supervision"])
+        if weight_boundaries is not None:
+            draws_by_row = torch.bincount(torch.cat(sampled_indices), minlength=len(corrected_obs)).tolist()
+            summary["correction_unique_rows_sampled"] = sum(count > 0 for count in draws_by_row)
+            write_json(output / "correction_sampling.json", {"draws_by_row": draws_by_row})
         write_json(output / "training_summary.json", summary)
     finally:
         env.close()
