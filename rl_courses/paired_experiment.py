@@ -4,6 +4,7 @@ from pathlib import Path
 
 from stable_baselines3 import SAC
 
+from .catalog import make_stress_holdout
 from .correction_targets import (clip_targets, correction_replay_clips, sample_control_clips,
                                  write_correction_targets)
 from .distillation import train_offline
@@ -38,7 +39,10 @@ def matched_controls(prior, mode, output):
 
 def fit(args):
     settings = read_json(args.settings)
-    prior, frozen, study, _, parents, _ = design(settings, args.archive)
+    prior, frozen, study, _, parents, ordinary = design(settings, args.archive)
+    reserved = {**prior["catalog"], "paired": [asdict(p) for group in parents.values() for p in group],
+                "natural": [asdict(p) for p in ordinary]}
+    controls = make_stress_holdout(reserved, 202612142, settings["ordinary_stress_count"])
     method = args.method
     bundle, digest = {"rows": [], "cost": {}}, None
     if method in COURSES or method in ("winner-bc", "pair-contrast"):
@@ -48,6 +52,8 @@ def fit(args):
         if (bundle["study"] != study or
                 [r["parent"] for r in bundle["rows"]] != [asdict(p) for p in parents["train"]]):
             raise ValueError("Training probe and requested design differ.")
+    if method in ("pair-static", "pair-adaptive", "pair-contrast") and not any(r["reversal"] for r in bundle["rows"]):
+        raise ValueError("Zero verified training reversals. This experiment cannot identify the paired effect.")
     config = prior["training_config"]
     if method == "bc":
         config.pop("correction")
@@ -60,7 +66,7 @@ def fit(args):
     output = new_output(args.output)
     def run():
         meta = manifest({"training": config, "study": study, "method": method, "probe_sha256": digest,
-                         "settings": frozen, "smoke": args.smoke, "archived_costs": prior["archived_costs"],
+                         "control_catalog": [asdict(s) for s in controls], "settings": frozen, "smoke": args.smoke, "archived_costs": prior["archived_costs"],
                          "dataset_sha256": prior["teacher_data"]["dataset_sha256"],
                          "archive_protocol_sha256": file_hash(args.archive / "stage2-offline-screening-v1/protocol.json"),
                          "training_probe_cost": bundle["cost"]}, args.seed, config["sac"]["device"], False)
@@ -103,7 +109,12 @@ def assess(args):
     training = trained["config"]
     smoke = training["smoke"]
     # Integration checks use only training parents and do not consume the scientific holdout.
-    probe, digest = read_probe(args.probe, "train" if smoke else "test")
+    if args.control_test:
+        probe = {"study": training["study"], "rows": [], "ordinary": training["control_catalog"],
+                 "environment": training["training"]["environment"]}
+        digest = None
+    else:
+        probe, digest = read_probe(args.probe, "train" if smoke else "test")
     if probe["study"] != training["study"]:
         raise ValueError("The evaluation belongs to a different paired study.")
     ck = read_json(args.run / "checkpoint.json")
@@ -111,14 +122,14 @@ def assess(args):
     output = new_output(args.output)
     def run():
         write_json(output / "manifest.json", manifest({"study": probe["study"], "method": training["method"],
-                   "smoke": smoke, "probe_sha256": digest, "training_probe_sha256": training["probe_sha256"],
+                   "smoke": smoke, "control_test": args.control_test, "probe_sha256": digest, "training_probe_sha256": training["probe_sha256"],
                    "training_manifest_sha256": file_hash(args.run / "manifest.json"),
                    "checkpoint_sha256": ck["sha256"], "environment": probe["environment"]}, trained["seed"], "cpu", False))
         rows = probe["rows"][:3] if smoke else probe["rows"]
         variants = [ShiftedScene(**s["scene"]) for row in rows for s in row["sides"]]
         natural = [Scene(**row["parent"]) for row in rows]
-        if not smoke:
-            natural += [Scene(**s) for s in probe["ordinary"]]
+        stress_catalog = probe["ordinary"] if not smoke else (probe["ordinary"][:3] if args.control_test else [])
+        natural += [Scene(**s) for s in stress_catalog]
         model = SAC.load(path, device="cpu")
         with MergeEnv(output, EnvConfig(**probe["environment"])) as env:
             _, episodes = evaluate(model, env, natural + variants)
@@ -129,13 +140,13 @@ def assess(args):
         def rate(items):
             return sum(item["both_success"] for item in items) / len(items) if items else None
         hard_originals = [by_id[r["parent"]["scene_id"]] for r in rows]
-        stress = [by_id[s["scene_id"]] for s in probe["ordinary"]] if not smoke else []
+        stress = [by_id[s["scene_id"]] for s in stress_catalog]
         write_json(output / "episodes.json", episodes)
         write_json(output / "pairs.json", pairs)
         write_json(output / "summary.json", {"parents": len(rows), "edited_pairs": len(pairs),
                    "reversal_pairs": sum(r["reversal"] for r in pairs), "both_success_rate": rate(pairs),
                    "both_success_on_reversals": rate([r for r in pairs if r["reversal"]]),
-                   "unmodified_parents": summarize(hard_originals), "ordinary_stress": summarize(stress) if stress else None,
+                   "unmodified_parents": summarize(hard_originals) if hard_originals else None, "ordinary_stress": summarize(stress) if stress else None,
                    "variant_episodes": summarize([by_id[s.scene_id] for s in variants]) if variants else None,
                    "evaluation_decisions": sum(e["decisions"] for e in episodes), "smoke": smoke})
     run_with_status(output, run)
