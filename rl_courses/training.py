@@ -89,7 +89,7 @@ class CheckpointEvaluation:
         print(f"step {step}: Hard validation {summary['hard']}", flush=True)
 
 
-def train(config, catalog, seed, output, profiles=None):
+def train(config, catalog, seed, output, profiles=None, *, decision_pairs=None):
     budget = config["budget"]
     block_steps = budget["block_steps"]
     blocks = len(DEMAND) * budget["blocks_per_difficulty"]
@@ -100,7 +100,17 @@ def train(config, catalog, seed, output, profiles=None):
     method = config["method"]
     scenes = catalog["train"]
     observe_episode = None
-    if method == "plr":
+    if method in ("pair-adaptive", "pair-static"):
+        from .paired_curriculum import PairedSampler
+        if not decision_pairs:
+            raise ValueError("Pair curricula require verified training reversals.")
+        sampler = PairedSampler(scenes, decision_pairs, seed, config["merge_curriculum"], method == "pair-adaptive")
+
+        def observe_episode(scene, episode, step):
+            append_json(output / "paired_schedule.jsonl", {"step": step, "scene_id": scene.scene_id,
+                        "outcome": episode["outcome"], **sampler.selection})
+            sampler.observe(scene, episode)
+    elif method == "plr":
         sampler = PrioritizedSampler(scenes, seed, **config["plr"])
     elif method in PROGRESS_METHODS:
         if method in OPPORTUNITY_METHODS:
