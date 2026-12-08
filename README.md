@@ -6,6 +6,60 @@ Use the existing `pytorch` environment for training and evaluation.
 Experiment metadata and outputs live under the ignored `runs/` directory.
 Version experiment configurations and scripts. Keep model weights and raw outputs local.
 
+## Paired merge decisions
+
+From the new worktree, the paired experiment uses the archived screening protocol, demonstrations,
+pilot and teacher under the original worktree's `runs` directory. The archive stays read-only.
+`configs/paired.json` defines disjoint parent sets. Each edit advances or delays only the scheduled
+departure of one nearby mainline vehicle by two seconds. Downstream traffic still responds in SUMO.
+At the first approach observation within 50 m, the probe tests four decisions of zero acceleration
+or normalized acceleration -0.45, holding merge requests to the pilot policy. It also rolls out the
+teacher acceleration and the unmodified pilot. Every edited branch is followed to its terminal outcome.
+A reversal requires exclusive hold/brake success in opposite directions on the two sides.
+
+```powershell
+Set-Location -LiteralPath 'E:\Model Distillation worktree'
+# Run Probe once per fresh output root. Controls can also run independently.
+.\scripts\run_paired.ps1 -Phase Probe
+.\scripts\run_paired.ps1 -Phase Controls
+.\scripts\run_paired.ps1 -Phase Smoke
+```
+
+`Controls` trains BC and three acceleration-supervision arms on the same ordinary demonstrations.
+The true, permuted and offset arms have the same training states, optimizer budget and loss mass.
+Permutation moves complete clips within a pilot/length stratum. The fixed offset is the training
+median of teacher minus pilot acceleration, added to each pilot action and clipped. These arms use a
+separate ordinary stress catalog. The default five seeds are 42 through 46. For a matched comparison:
+
+```powershell
+$python = 'E:\Programs\EnvAnaconda3\envs\pytorch\python.exe'
+$left = 42..46 | ForEach-Object { "runs/paired-v1/experiments/true/seed-$_/eval" }
+$right = 42..46 | ForEach-Object { "runs/paired-v1/experiments/shuffle/seed-$_/eval" }
+& $python -B -m rl_courses.paired_report --left $left --right $right --output runs/paired-v1/true-vs-shuffle
+```
+
+Inspect the training probe before committing to the more expensive comparison. The probe reports
+the count of parents with reversals and, with sufficient positive parents, leave-one-parent-out
+accuracy using the 11 deployment features and a single gap/relative-speed threshold. A zero count
+makes the paired treatment unidentifiable. `Smoke` checks the available arms using short budgets.
+The positive-path integration test supplies explicit synthetic reversal labels. Smoke results carry
+a separate flag and cannot enter a formal comparison.
+
+For a design with observed reversals, run `-Phase Holdout`, `-Phase Curriculum` and
+`-Phase Distillation` with the same settings and output root. Compare pair-adaptive with pair-static,
+uniform, merge-failure and PLR on identical variants. Pair-static maintains a fixed priority for
+verified pairs. Pair-adaptive updates each side's success history and prioritizes asymmetric mastery.
+Training costs include the shared discovery simulation, SAC decisions and validation decisions.
+The primary paired metrics are success on both sides and both-side success among verified reversals.
+The evaluation also reports success, missed merge, collisions and timeouts on unedited traffic.
+
+Winner BC and pair-contrast train on exactly the same successful branch targets with the same paired
+minibatches. Both retain a successful pilot action on ties, then prefer a successful teacher to a rule.
+The auxiliary target is the first acceleration of the closed-loop candidate at the anchor. Pair-contrast
+increases the relative loss on the difference between side predictions for reversal pairs.
+Each run exports a single deterministic TorchScript actor, the SB3 checkpoint and its audit manifest.
+Use a fresh output directory for a repeat. Checkpoints, catalogs, reports and logs stay under `runs/`.
+
 ## Run on Windows
 
 From the repository root, use the existing PyTorch environment and put the
