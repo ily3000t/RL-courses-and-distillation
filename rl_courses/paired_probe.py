@@ -5,7 +5,7 @@ from dataclasses import asdict
 import numpy as np
 
 from .correction_replay import _branch, _student_episode, _terminal_outcome
-from .environment import EGO
+from .environment import EGO, MERGE_END_X, OBSERVATION_FIELDS
 from .phase_sampling import PRIORITY_PHASES
 from .scenarios import ShiftedScene, traffic_departures
 
@@ -17,7 +17,7 @@ def select_vehicle(scene, anchor, env_config, shift):
     shiftable = {name for depart, name, *_ in traffic_departures(scene, env_config.warmup_seconds, horizon)
                  if depart >= shift}
     candidates = [(abs(row["position"][0] - ego_x), name) for name, row in traffic.items()
-                  if name in shiftable and row["position"][0] < 660]
+                  if name in shiftable and row["position"][0] < MERGE_END_X]
     return min(candidates)[1] if candidates else None
 
 
@@ -79,7 +79,9 @@ def observability(rows):
     obs = np.asarray([[side["observation"] for side in row["sides"]] for row in pairs])
     labels = np.asarray([[side["branches"]["hold"]["outcome"] == "success" for side in row["sides"]]
                          for row in pairs])
-    predicted = []
+    predicted, gap_predictions = [], []
+    gap_columns = [OBSERVATION_FIELDS.index(k) for k in
+                   ("front_gap", "front_relative_speed", "rear_gap", "rear_relative_speed")]
     for index, pair in enumerate(obs):
         keep = np.arange(len(obs)) != index
         train_x = obs[keep].reshape(-1, obs.shape[-1])
@@ -87,6 +89,17 @@ def observability(rows):
         scale = np.maximum(train_x.std(axis=0), 0.01)
         distances = np.square((pair[:, None] - train_x) / scale).sum(axis=-1)
         predicted.append(train_y[distances.argmin(axis=1)])
+        # Low-complexity baseline: choose one gap or relative-speed threshold on other parents.
+        best, rule_prediction = -1, None
+        for col in gap_columns:
+            for threshold in np.unique(train_x[:, col]):
+                for sign in (False, True):
+                    score = np.sum(((train_x[:, col] > threshold) ^ sign) == train_y)
+                    if score > best:
+                        best = score
+                        rule_prediction = (pair[:, col] > threshold) ^ sign
+        gap_predictions.append(rule_prediction)
     correct = np.asarray(predicted) == labels
     return {"parents": len(pairs), "leave_one_parent_out_both_correct": float(correct.all(axis=1).mean()),
-            "leave_one_parent_out_side_accuracy": float(correct.mean())}
+            "leave_one_parent_out_side_accuracy": float(correct.mean()),
+            "single_gap_threshold_both_correct": float((np.asarray(gap_predictions) == labels).all(axis=1).mean())}
