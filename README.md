@@ -73,6 +73,26 @@ $archive = 'E:\Model Distillation\RL-courses-and-distillation\runs'
 
 All five matched arms train on the first observation of every anchor with at least one successful branch. Minimum-dose BC uses the smallest successful correction, with the pilot action retained when it succeeds. The controls use fixed zero, half or full corrections, or shuffle the minimum doses within each pilot while retaining the correct local pilot and teacher actions. The scalar dose is training-time supervision; the exported actor acts alone. The final evaluation includes two previously trained references on the same fresh traffic. `probe_summary.json` records feasibility and extra sampling costs; `report.json` contains crossed seed/scene intervals and matched wins and losses. Use a new output directory for a fresh probe.
 
+## How long does a correction need to last?
+
+Replay the 48 Hard training scenes with the five frozen BC pilots from the completed
+dose study. The new branches apply half or full teacher acceleration for one 0.5 s
+decision. The pilot supplies the merge request throughout and resumes acceleration
+control after the intervention. Four-decision outcomes come from the same archived
+pilot and scene. Use a fresh output directory for each run.
+
+```powershell
+$python = 'E:\Programs\EnvAnaconda3\envs\pytorch\python.exe'
+& $python -B -m rl_courses.duration_probe --suite runs/correction-dose-v1 --output runs/correction-duration-v1
+```
+
+At experiment commit `48c66d0`, the unassisted pilots succeeded in 119 of 240 episodes.
+Full correction for one and four decisions produced 125 and 140 successes respectively.
+Four decisions rescued 15 additional original failures across nine scenes and all five
+pilots. Among the original successes, extending the correction lost one case and
+recovered a different one. These are assisted training-scene outcomes. The report
+includes each paired transition and a bootstrap interval over pilots and scenes.
+
 ## Run on Windows
 
 From the repository root, use the existing PyTorch environment and put the
