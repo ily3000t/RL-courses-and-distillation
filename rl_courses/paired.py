@@ -56,7 +56,7 @@ def main():
     training = commands.add_parser("train")
     training.add_argument("--settings", type=Path, default=Path("configs/paired.json"))
     training.add_argument("--archive", type=Path, required=True)
-    training.add_argument("--probe", type=Path, required=True)
+    training.add_argument("--probe", type=Path, help="Training-side probe for curriculum or paired supervision")
     training.add_argument("--method", choices=COURSES + STUDENTS, required=True)
     training.add_argument("--seed", type=int, required=True)
     training.add_argument("--smoke", action="store_true")

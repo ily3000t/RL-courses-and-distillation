@@ -39,12 +39,18 @@ def matched_controls(prior, mode, output):
 def fit(args):
     settings = read_json(args.settings)
     prior, frozen, study, _, parents, _ = design(settings, args.archive)
-    bundle, digest = read_probe(args.probe, "train")
-    if (bundle["study"] != study or
-            [r["parent"] for r in bundle["rows"]] != [asdict(p) for p in parents["train"]]):
-        raise ValueError("Training probe and requested design differ.")
-    config = prior["training_config"]
     method = args.method
+    bundle, digest = {"rows": [], "cost": {}}, None
+    if method in COURSES or method in ("winner-bc", "pair-contrast"):
+        if args.probe is None:
+            raise ValueError("Supply a completed training probe for this method.")
+        bundle, digest = read_probe(args.probe, "train")
+        if (bundle["study"] != study or
+                [r["parent"] for r in bundle["rows"]] != [asdict(p) for p in parents["train"]]):
+            raise ValueError("Training probe and requested design differ.")
+    config = prior["training_config"]
+    if method == "bc":
+        config.pop("correction")
     config["method"] = method
     if args.smoke:
         config["sac"].update(device="cpu", buffer_size=512, learning_starts=8, batch_size=8)
@@ -77,14 +83,14 @@ def fit(args):
             pairs, targets = None, None
             if method in ("winner-bc", "pair-contrast"):
                 pairs = winner_targets(rows)
-            elif method == "bc":
-                config.pop("correction")
-            else:
+            elif method != "bc":
                 targets = matched_controls(prior, method, output)
             train_offline(config, catalog, args.seed, output, dataset, prior["steps_per_scene"], targets,
                           validate=False, pair_targets=pairs)
             validation_steps = 0
             checkpoint = "final.zip"
+        from .actor_export import export_actor
+        export_actor(SAC.load(output / checkpoint, device="cpu"), output)
         write_json(output / "checkpoint.json", {"checkpoint": checkpoint, "sha256": file_hash(output / checkpoint),
                    "validation_decisions": validation_steps})
     run_with_status(output, run)
