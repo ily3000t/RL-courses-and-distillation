@@ -1,0 +1,11 @@
+{
+  "parent_seed": 202612140,
+  "train_parents": 96,
+  "test_parents": 96,
+  "shift_seconds": 2,
+  "horizon": 4,
+  "brake": -0.45,
+  "pilot_seed": 42,
+  "ordinary_stress_seed": 202612141,
+  "ordinary_stress_count": 96
+}
