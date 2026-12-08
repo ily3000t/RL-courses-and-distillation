@@ -60,6 +60,19 @@ increases the relative loss on the difference between side predictions for rever
 Each run exports a single deterministic TorchScript actor, the SB3 checkpoint and its audit manifest.
 Use a fresh output directory for a repeat. Checkpoints, catalogs, reports and logs stay under `runs/`.
 
+## Correction dose on matched student states
+
+The dose study revisits the first approach anchor within 50 m in 48 Hard training scenes for five pilot students. It checks the archived zero- and full-correction branches against a replayed prefix and runs a new half-correction branch. For four decisions (two seconds) the half branch averages the pilot and teacher longitudinal commands at each visited state; the pilot controls the merge request and drives the rest of the episode.
+
+```powershell
+$python = 'E:\Programs\EnvAnaconda3\envs\pytorch\python.exe'
+$archive = 'E:\Model Distillation\RL-courses-and-distillation\runs'
+& $python -B -m rl_courses.dose_probe --archive $archive --output runs/correction-dose-v1
+& $python -B -m rl_courses.dose_study --suite runs/correction-dose-v1 --reference runs/paired-v1/experiments --workers 3
+```
+
+All five matched arms train on the first observation of every anchor with at least one successful branch. Minimum-dose BC uses the smallest successful correction, with the pilot action retained when it succeeds. The controls use fixed zero, half or full corrections, or shuffle the minimum doses within each pilot while retaining the correct local pilot and teacher actions. The scalar dose is training-time supervision; the exported actor acts alone. The final evaluation includes two previously trained references on the same fresh traffic. `probe_summary.json` records feasibility and extra sampling costs; `report.json` contains crossed seed/scene intervals and matched wins and losses. Use a new output directory for a fresh probe.
+
 ## Run on Windows
 
 From the repository root, use the existing PyTorch environment and put the
