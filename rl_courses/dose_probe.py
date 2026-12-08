@@ -51,7 +51,7 @@ def supervision(rows):
     return samples
 
 
-def pilot_probe(source, teacher, env, scenes, horizon):
+def verified_anchors(source, teacher, env, scenes, horizon):
     folder = Path(source["directory"])
     meta = read_json(checked_file(folder / "manifest.json", source["manifest_sha256"]))["config"]
     if (meta["split"] != "train" or meta["intervention_steps"] != horizon or
@@ -61,13 +61,10 @@ def pilot_probe(source, teacher, env, scenes, horizon):
     model = SAC.load(checkpoint, device="cpu")
     def pilot(obs):
         return model.predict(obs, deterministic=True)[0]
-    def half(obs):
-        return .5 * pilot(obs) + .5 * teacher(obs)
     with checked_file(folder / "branches.jsonl", source["branches_sha256"]).open(encoding="utf-8") as stream:
         archive = [r for r in map(json.loads, stream) if r["phase"] == PRIORITY_PHASES[0]]
     if len(archive) != len(scenes) or {r["scene_id"] for r in archive} != set(scenes):
         raise ValueError("Training anchors differ across pilots.")
-    rows, cost = [], Counter()
     for record in archive:
         scene = scenes[record["scene_id"]]
         obs, actions, anchors, baseline = _student_episode(env, scene, pilot)
@@ -84,9 +81,20 @@ def pilot_probe(source, teacher, env, scenes, horizon):
         if (teacher(obs[anchor.decision]).tolist() != first["teacher_action"]
                 or actions[anchor.decision].tolist() != first["student_action"]):
             raise ValueError("Frozen action labels diverged at the anchor.")
+        yield meta["student"]["seed"], scene, pilot, obs, actions, baseline, anchor, record
+
+
+def pilot_probe(source, teacher, env, scenes, horizon):
+    rows, cost = [], Counter()
+    for seed, scene, pilot, obs, actions, baseline, anchor, record in verified_anchors(source, teacher, env, scenes, horizon):
+        def half(observation):
+            return .5 * pilot(observation) + .5 * teacher(observation)
+        control = record["branches"]["student"]
+        full = record["branches"]["acceleration"]
+        first = full["intervention"][0]
         trial = _branch(env, scene, pilot, half, obs, actions, baseline, anchor, (True, False), horizon)
         outcomes = {"zero": control["terminal_outcome"], "half": trial["terminal_outcome"], "full": full["terminal_outcome"]}
-        rows.append({"pilot": meta["student"]["seed"], "scene_id": scene.scene_id, "scene_seed": scene.seed,
+        rows.append({"pilot": seed, "scene_id": scene.scene_id, "scene_seed": scene.seed,
                      "decision": anchor.decision, "observation": record["anchor_observation"],
                      "pilot_action": first["student_action"], "teacher_action": first["teacher_action"],
                      "outcomes": outcomes, "minimum": minimum(outcomes)})
