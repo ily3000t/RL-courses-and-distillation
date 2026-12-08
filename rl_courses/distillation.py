@@ -70,7 +70,8 @@ def correction_bc_loss(actions, targets, ordinary_rows, supervision, *, correcti
 
 
 def train_offline(config, catalog, seed, output, dataset, steps_per_scene, correction_directory=None, *,
-                  validate=True, correction_sampling_weights=None, correction_draws_per_batch=None):
+                  validate=True, correction_sampling_weights=None, correction_draws_per_batch=None,
+                  pair_targets=None):
     start = perf_counter()
     settings = config["distillation"]
     env = MergeEnv(output, EnvConfig(**config["environment"]))
@@ -88,7 +89,15 @@ def train_offline(config, catalog, seed, output, dataset, steps_per_scene, corre
         if more_draws and (not correction or type(correction_draws_per_batch) is not int
                            or correction_draws_per_batch <= correction_batch):
             raise ValueError("Extra correction draws require supervised correction and a larger draw count.")
-        if correction:
+        paired = pair_targets is not None
+        if paired:
+            from .paired_targets import paired_loss
+            if not correction_batch or correction_batch % 2 or more_draws or correction_sampling_weights is not None:
+                raise ValueError("Use an even correction minibatch and equal paired sampling.")
+            pair_obs, pair_acc, flips = [torch.as_tensor(col, device=model.device) for col in pair_targets]
+            if config["method"] == "pair-contrast" and not flips.any():
+                raise ValueError("Between-side distillation needs observed action reversals.")
+        if correction and not paired:
             verified = load_correction_targets(correction_directory, env.observation_space.shape, env.action_space.shape)
             corrected_obs, corrected_actions = [torch.as_tensor(array, device=model.device) for array in verified]
         weight_boundaries = None
@@ -114,7 +123,11 @@ def train_offline(config, catalog, seed, output, dataset, steps_per_scene, corre
             indices = torch.randint(len(observations), (ordinary_batch,),
                                     device=model.device, generator=generator)
             obs_batch = observations[indices]
-            if correction:
+            if paired:
+                selected = torch.randint(len(pair_obs), (correction_batch // 2,),
+                                         device=model.device, generator=generator)
+                obs_batch = torch.cat((obs_batch, pair_obs[selected].flatten(0, 1)))
+            elif correction:
                 bound = len(corrected_obs) if weight_boundaries is None else sampling_limit
                 selected = torch.randint(bound, (correction_batch,),
                                          device=model.device, generator=generator)
@@ -128,7 +141,13 @@ def train_offline(config, catalog, seed, output, dataset, steps_per_scene, corre
                     sampled_indices.append(selected)
                 obs_batch = torch.cat((obs_batch, corrected_obs[selected]))
             mean, log_std, _ = model.actor.get_action_dist_params(obs_batch)
-            if correction:
+            if paired:
+                predicted = mean.tanh()
+                ordinary = F.mse_loss(predicted[:ordinary_batch], actions[indices])
+                auxiliary = paired_loss(predicted[ordinary_batch:, 0].reshape(-1, 2),
+                                        pair_acc[selected], flips[selected], config["method"] == "pair-contrast")
+                loss = (ordinary_batch * ordinary + correction_batch * auxiliary / 2) / settings["batch_size"]
+            elif correction:
                 labels = torch.cat((actions[indices], corrected_actions[selected]))
                 loss = correction_bc_loss(mean.tanh(), labels, ordinary_batch, correction["supervision"],
                                           correction_mass=correction_batch if more_draws else None)
@@ -151,7 +170,10 @@ def train_offline(config, catalog, seed, output, dataset, steps_per_scene, corre
             "dataset_rows": len(observations), "validation_decision_steps": validation.decision_steps if validation else 0,
             "wall_seconds": perf_counter() - start,
         }
-        if correction:
+        if paired:
+            summary.update(training_pairs=len(pair_obs), reversal_pairs=int(flips.sum()),
+                           correction_batch_size=correction_batch, correction_draws=updates * correction_batch)
+        elif correction:
             draws = correction_draws_per_batch if more_draws else correction_batch
             summary.update(correction_dataset_rows=len(corrected_obs), correction_batch_size=correction_batch,
                            correction_draws=updates * draws, correction_supervision=correction["supervision"])
