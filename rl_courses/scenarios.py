@@ -24,8 +24,23 @@ class Scene:
             raise ValueError("Scene seed must fit SUMO's nonnegative signed integer range.")
 
 
-def write_routes(scene: Scene, path: Path, warmup: float, horizon: float) -> None:
+@dataclass(frozen=True)
+class ShiftedScene(Scene):
+    vehicle_id: str
+    shift_seconds: float
+
+
+def traffic_departures(scene, warmup, horizon):
     rng = np.random.default_rng(scene.seed)
+    time = float(rng.exponential(3600 / scene.demand_vph))
+    index = 1
+    while time < warmup + horizon + 5:
+        yield time, f"traffic-{index}", "traffic", "through", float(rng.uniform(20, 29))
+        index += 1
+        time += float(rng.exponential(3600 / scene.demand_vph))
+
+
+def write_routes(scene: Scene, path: Path, warmup: float, horizon: float) -> None:
     root = ET.Element("routes")
     ET.SubElement(root, "vType", id="traffic", length="5", sigma="0.5", maxSpeed="31",
                   speedFactor="1")
@@ -35,11 +50,16 @@ def write_routes(scene: Scene, path: Path, warmup: float, horizon: float) -> Non
     ET.SubElement(root, "route", id="onramp", edges="ramp merge out")
 
     departures = [(warmup, "ego", "agent", "onramp", 19.0)]
-    time = float(rng.exponential(3600 / scene.demand_vph))
-    while time < warmup + horizon + 5:
-        speed = float(rng.uniform(20, 29))
-        departures.append((time, f"traffic-{len(departures)}", "traffic", "through", speed))
-        time += float(rng.exponential(3600 / scene.demand_vph))
+    edited = False
+    for depart, name, kind, route, speed in traffic_departures(scene, warmup, horizon):
+        if isinstance(scene, ShiftedScene) and name == scene.vehicle_id:
+            depart += scene.shift_seconds
+            if not np.isfinite(depart) or depart < 0:
+                raise ValueError("Invalid shifted departure time.")
+            edited = True
+        departures.append((depart, name, kind, route, speed))
+    if isinstance(scene, ShiftedScene) and not edited:
+        raise ValueError("Shifted vehicle is absent from the original demand.")
     for depart, vehicle, kind, route, speed in sorted(departures):
         ET.SubElement(root, "vehicle", id=vehicle, type=kind, route=route,
                       depart=f"{depart:.3f}", departSpeed=f"{speed:.2f}")
