@@ -65,7 +65,8 @@ def fit(args):
         config["distillation"].update(updates=4, validate_every=4)
     output = new_output(args.output)
     def run():
-        meta = manifest({"training": config, "study": study, "method": method, "probe_sha256": digest,
+        meta = manifest({"training": config, "random_clip_draw_seed": 104733,
+                         "permutation_seed": 104735, "diagnostic_stress_seed": 202612142, "study": study, "method": method, "probe_sha256": digest,
                          "control_catalog": [asdict(s) for s in controls], "settings": frozen, "smoke": args.smoke, "archived_costs": prior["archived_costs"],
                          "dataset_sha256": prior["teacher_data"]["dataset_sha256"],
                          "archive_protocol_sha256": file_hash(args.archive / "stage2-offline-screening-v1/protocol.json"),

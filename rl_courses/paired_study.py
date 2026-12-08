@@ -1,5 +1,4 @@
 """Frozen paired-arrival design and provenance shared by simulation and learning."""
-from dataclasses import asdict
 from hashlib import sha256
 import json
 from pathlib import Path
