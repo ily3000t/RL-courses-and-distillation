@@ -33,7 +33,7 @@ def matched_controls(prior, mode, output):
     sampled = sample_control_clips(clips, prior["random_controls"]["random-104733"]["seed"])
     revised = control_clips(sampled, mode, 104735)
     directory = new_output(output / "targets")
-    write_correction_targets(directory, clip_targets(revised), OBSERVATION_FIELDS)
+    run_with_status(directory, lambda: write_correction_targets(directory, clip_targets(revised), OBSERVATION_FIELDS))
     return directory
 
 
