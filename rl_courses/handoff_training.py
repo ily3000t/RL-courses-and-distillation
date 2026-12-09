@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -190,8 +191,24 @@ def run(args):
     root=new_output(args.output)
     write_json(root/"protocol.json",manifest(cfg,list(SEEDS),"cpu",False))
     def execute():
+        pending = []
+        if args.reuse_banks is not None:
+            previous = read_json(args.reuse_banks/"protocol.json")
+            if previous["config"] != read_json(root/"protocol.json")["config"]:
+                raise ValueError("Cannot reuse banks from a different study.")
+        for i, seed in enumerate(SEEDS):
+            parent = args.reuse_banks/"banks"/f"seed-{seed}" if args.reuse_banks else None
+            if parent is None or not (parent/"info.json").exists():
+                pending.append((root,i))
+                continue
+            info = read_json(parent/"info.json")
+            if file_hash(parent/"bank.json") != info["sha256"]:
+                raise ValueError("Cached bank digest differs.")
+            folder = new_output(root/"banks"/f"seed-{seed}")
+            shutil.copyfile(parent/"bank.json", folder/"bank.json")
+            write_json(folder/"info.json",{**info,"cached_from":str(parent.resolve())})
         with ProcessPoolExecutor(max_workers=args.workers) as executor:
-            list(executor.map(prepare_bank,[(root,i) for i in range(len(SEEDS))]))
+            list(executor.map(prepare_bank,pending))
             list(executor.map(train_arm,[(root,s,a) for s in SEEDS for a in ARMS]))
         write_json(root/"report.json",aggregate(root,cfg))
     run_with_status(root,execute)
@@ -202,5 +219,6 @@ if __name__=="__main__":
     p.add_argument("--archive",type=Path,required=True)
     p.add_argument("--diagnostic",type=Path,required=True)
     p.add_argument("--output",type=Path,required=True)
+    p.add_argument("--reuse-banks",type=Path)
     p.add_argument("--workers",type=int,default=5)
     run(p.parse_args())
