@@ -19,7 +19,21 @@ def paired(rows):
             "collision_change":sum((r["outcome"]=="collision")-(r["normal"]=="collision") for r in reached)}
 
 
-def summarize(rows):
+def validate_panel(rows, seeds, scenes, sources, anchors):
+    expected = {(seed, scene["scene_id"], scene["seed"]) for seed in seeds for scene in scenes}
+    if len(expected) != len(seeds) * len(scenes) or not expected:
+        raise ValueError("Invalid frozen receiver/scene panel.")
+    conditions = {(source, anchor) for source in sources for anchor in anchors}
+    groups = defaultdict(list)
+    for row in rows:
+        groups[row["source"], row["distance"]].append((row["seed"], row["scene"], row["scene_seed"]))
+    if set(groups) != conditions or any(len(keys) != len(expected) or set(keys) != expected
+                                         for keys in groups.values()):
+        raise ValueError("Missing, duplicate or unexpected physical receiver/scene pairs.")
+
+
+def summarize(rows, scenes):
+    validate_panel(rows, SEEDS, scenes, SOURCES, DISTANCES)
     grouped=defaultdict(list)
     for row in rows:
         grouped[row["source"],row["distance"]].append(row)
@@ -28,8 +42,6 @@ def summarize(rows):
         groups[source]={}
         for distance in DISTANCES:
             sample=grouped[source,distance]
-            if not sample or len({(r["seed"],r["scene"]) for r in sample})!=len(sample):
-                raise ValueError("Missing or duplicate receiver/scene pairs.")
             full=paired(sample)
             full["by_donor_success"]={k:paired([r for r in sample if (r["donor"]=="success")==success])
                                        for k,success in (("success",True),("failure",False))}

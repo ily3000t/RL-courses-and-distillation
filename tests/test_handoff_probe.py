@@ -7,11 +7,22 @@ import numpy as np
 
 from rl_courses.environment import MergeEnv
 from rl_courses.handoff_probe import DISTANCES, handoff, trace
-from rl_courses.handoff_report import paired
+from rl_courses.handoff_report import paired, validate_panel
 from rl_courses.scenarios import Scene
 
 
 class HandoffTest(unittest.TestCase):
+    def test_missing_seed_and_changed_traffic_are_rejected(self):
+        scenes = [{"scene_id": "hard", "seed": 100}]
+        rows = [dict(seed=s, scene="hard", scene_seed=100, source="teacher", distance=50)
+                for s in (42, 43)]
+        def check(sample):
+            validate_panel(sample, (42, 43), scenes, ["teacher"], [50])
+        check(rows)
+        for bad in (rows[1:], [rows[0], rows[0]], [rows[0], {**rows[1], "scene_seed": 101}]):
+            with self.assertRaises(ValueError):
+                check(bad)
+
     def test_own_suffix_and_clock_replay(self):
         scene = Scene("replay", "hard", 42, 1350)
 

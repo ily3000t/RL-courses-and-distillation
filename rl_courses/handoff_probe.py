@@ -156,7 +156,7 @@ def run(args):
             batches=list(executor.map(evaluate_seed,[(root,i) for i in range(len(SEEDS))]))
         rows=[r for batch,_ in batches for r in batch]
         cost=sum((c for _,c in batches),Counter())
-        stats=summarize(rows)
+        stats=summarize(rows,cfg["scenes"])
         stats.update(cost=dict(cost),protocol_sha256=file_hash(root/"protocol.json"),
                      pool_sha256={s:file_hash(root/f"seed-{s}"/"pool.json") for s in SEEDS},
                      episodes_sha256={s:file_hash(root/f"seed-{s}"/"episodes.json") for s in SEEDS})
