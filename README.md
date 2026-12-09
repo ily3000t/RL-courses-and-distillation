@@ -93,6 +93,33 @@ pilots. Among the original successes, extending the correction lost one case and
 recovered a different one. These are assisted training-scene outcomes. The report
 includes each paired transition and a bootstrap interval over pilots and scenes.
 
+## Equal-budget first-step and short-clip supervision
+
+Freeze the completed dose and duration probes, then train five students per arm in the
+PyTorch environment. The two arms use identical ordinary demonstrations and protected
+pilot actions. For the 27 archived full-acceleration rescues, the first arm uses one
+action per pilot/scene. The clip arm allocates the same 27 labels to consecutive
+actions, stratified by pilot and whether a one-step intervention already rescued the
+episode. The frozen draw covers 11 clips in six scenes versus 27 clips in 11 scenes.
+Of 146 unique labels per arm, 130 are identical across arms.
+
+```powershell
+$python = 'E:\Programs\EnvAnaconda3\envs\pytorch\python.exe'
+$suite = 'runs/clip-budget-v1-r2'
+& $python -B -m rl_courses.clip_budget --dose runs/correction-dose-v1 --duration runs/correction-duration-v1 --output $suite
+& $python -B -m rl_courses.clip_budget_study --suite $suite --workers 3
+```
+
+Use a fresh suite path for a new freeze. The study command reuses completed training
+and evaluation attempts. Each 5,058-parameter student uses 2,000 offline updates.
+At commit `a0064e6`, each arm was evaluated without a teacher on the same 96 new
+Hard stress scenes for seeds 42 through 46. Short-clip and first-step success counts
+were 246/480 and 242/480. The paired difference was +0.83 percentage points
+(exploratory crossed 95% bootstrap interval -2.08 to +3.96). There were 11 paired
+gains and seven losses. Pre-merge timeouts were 18 and 24 respectively, with zero
+observed collisions in both arms. This comparison measures the choice of temporal
+coverage versus case coverage at a fixed budget on one draw of correction clips.
+
 ## Run on Windows
 
 From the repository root, use the existing PyTorch environment and put the
