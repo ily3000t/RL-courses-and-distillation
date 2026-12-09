@@ -58,13 +58,15 @@ def block_schedule(arm, seed):
 
 
 class CurriculumEnv(gym.Wrapper):
-    def __init__(self, env, scenes, bank, arm, seed, merge_config, output):
+    def __init__(self, env, scenes, bank, arm, seed, merge_config, output, *,
+                 schedule=None, draw_level=None):
         super().__init__(env)
         self.seed_id, self.arm, self.output = seed, arm, output
         self.scenes = {s.scene_id:s for s in scenes}
         self.bank = bank
         self.sampler = MergeCurriculumSampler(scenes,seed,**merge_config) if arm == "failure" else None
-        self.schedule = block_schedule(arm,seed)
+        self.schedule = block_schedule(arm,seed) if schedule is None else schedule
+        self.draw_level = draw_level
         self.choices = {}
         for level in LEVELS:
             names = self.scenes if level == "normal" else bank
@@ -78,13 +80,13 @@ class CurriculumEnv(gym.Wrapper):
         self.block_id = -1
 
     def reset(self, *, seed=None, options=None):
-        if self.decisions >= BUDGET:
+        if self.decisions >= len(self.schedule) * BLOCK:
             return np.zeros(self.observation_space.shape, dtype=np.float32), {}
         idx = self.decisions // BLOCK
         self.level, ticket = self.schedule[idx]
         if idx != self.block_id:
             self.block_id = idx
-            self.rng = np.random.default_rng(np.random.SeedSequence([self.seed_id, LEVELS.index(self.level), ticket, 1729]))
+            self.rng = np.random.default_rng(np.random.SeedSequence([self.seed_id, LEVELS.index(self.draw_level or self.level), ticket, 1729]))
         if self.sampler is not None:
             self.scene = self.sampler.pick(self.decisions)
         else:
