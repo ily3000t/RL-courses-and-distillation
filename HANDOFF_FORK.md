@@ -16,3 +16,22 @@ $python = 'E:\Programs\EnvAnaconda3\envs\pytorch\python.exe'
 ```
 
 Use a fresh output directory. Large artifacts stay under the ignored runs directory.
+
+## Results at `aaad94b`
+
+All five rebuilt parents and switched 10k learners matched the corresponding archived policy, critics, targets, entropy temperature and optimizer tensors exactly. The two continuations restored the same 5,000-row buffer and random streams for each seed. The run recorded 5,040 normal-start evaluations and 264,339 evaluation decisions across panels and checkpoints.
+
+| Checkpoint or arm | Stress successes / 480 | Stress timeouts / 480 | Hard successes / 120 | Development successes / 240 |
+| --- | ---: | ---: | ---: | ---: |
+| Common parent, 5k | 205 | 0 | 58 | 105 |
+| Stay downstream, +5k student decisions | 194 | 0 | 63 | 99 |
+| Switch upstream, +5k student decisions | 159 | 90 | 49 | 87 |
+| Archived normal-start learner, 10k | 167 | 287 | 71 | 90 |
+| Stay downstream, +5k total decisions | 211 | 0 | 66 | 101 |
+| Switch upstream, +5k total decisions | 167 | 70 | 57 | 81 |
+
+All six checkpoints recorded zero stress collisions. For the primary contrast, switch minus stay was -7.29 percentage points (exploratory paired 95% interval -25.00 to +6.04). Seed net successes were +9, -40, -2, +1 and -3. Seed 43 accounted for all 90 timeouts in the switched arm. Without that seed, the remaining four showed +5 successes in 384 pairs (a descriptive sensitivity analysis). The preset decision rule did not identify a supported direction.
+
+At equal incremental cost, switch minus stay was -9.17 points (-20.00 to 0.00), with four negative seeds and one tie. The stay branch fit 1,582–2,919 extra student decisions and the switch branch fit 2,048–3,163. Completing 5,000 extra student decisions required an average of 12,539 combined decisions for stay and 10,186 for switch. Charging the common parent and bank raises those figures to 30,438 and 28,086. The normal-start reference received 10,000 decisions and used uniform warmup through that checkpoint.
+
+Stay minus the untouched parent was -2.29 points (-16.25 to +9.79) in pressure traffic, and five additional successes in 120 ordinary Hard episodes. Prolonging downstream practice did not establish a general improvement under the tested budget.
