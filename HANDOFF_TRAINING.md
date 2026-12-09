@@ -21,3 +21,21 @@ $python = 'E:\Programs\EnvAnaconda3\envs\pytorch\python.exe'
 ```
 
 For a fresh output, omit `--reuse-banks`. The optional previous output argument permits reuse only when the frozen designs agree and each completed bank matches its SHA-256 digest.
+
+## Observed outcomes
+
+Training ran at `f49b204` in the original PyTorch environment. A Windows network-converter path error had interrupted the first bank build before training. Four verified banks were reused and the fifth was built on the successful attempt. Each assisted learner was charged the full cost of its bank. All 15 runs completed. The archive has 60 checkpoint entries and 6,480 normal-start evaluation episodes across checkpoints, panels and arms.
+
+| Independent stress comparison | Failure | Mixed | Reverse |
+| --- | ---: | ---: | ---: |
+| Success at 15,000 student decisions | 212/480 | 174/480 | 127/480 |
+| Timeouts at 15,000 student decisions | 214/480 | 153/480 | 175/480 |
+| Success within 15,000 total decisions | 212/480 | 153/480 | 225/480 |
+| Timeouts within 15,000 total decisions | 214/480 | 66/480 | 0/480 |
+| Mean total decisions at 15,000 student decisions | 15,000 | 33,457 | 33,085.8 |
+
+Zero collisions were recorded on each final stress comparison. At 15,000 student decisions, reverse minus mixed was -9.79 percentage points (exploratory paired 95% interval -16.25 to -3.74), with per-seed net successes of -12, -8, -5, -6 and -16. Reverse minus failure was -17.71 points (-35.21 to -0.21). Ordinary Hard successes at that point were 79, 55 and 47 per 120 episodes for failure, mixed and reverse.
+
+At equal total cost, reverse minus mixed was +15.00 points (+1.04 to +30.83). Reverse minus failure was +2.71 points (-9.80 to +14.79). Reverse policies at this budget had received 3,599–4,409 student decisions, still in the downstream stage. On the separate development panel reverse achieved 105, 87 and 65 successes per 240 normal starts at 5k, 10k and 15k student decisions. These checkpoints vary in both SAC update count and curriculum stage.
+
+An exploratory pairing of the reverse arm's equal-cost and final checkpoints on the same stress scenes found that 75 earlier successes became timeouts and 36 became missed merges. Thirteen earlier failures became successes. This describes the shift in driving outcomes. It does not isolate the cause of that change. Both prespecified progression rules failed. At this budget, retain the normal-start control and archive the tested three-stage order.
