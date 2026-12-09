@@ -65,15 +65,17 @@ def archived_checkpoint(reference, protocol, arm, seed):
     return path / ck["checkpoint"], ck["sha256"]
 
 
-def build_report(rows, probe):
+def build_report(rows, probe, contrasts=None):
     rng = np.random.default_rng(104731)
-    n = len(rows["minimum"][SEEDS[0]])
+    n = len(next(iter(rows.values()))[SEEDS[0]])
     seeds = rng.integers(len(SEEDS), size=(10000, len(SEEDS), 1))
     scenes = rng.integers(n, size=(10000, 1, n))
     indicators = {a: _hard_indicators(v, SEEDS) for a, v in rows.items()}
     comparisons = {}
-    for left, right in [("minimum", r) for r in ("half", "full", "permuted", "zero", "bc", "clip-full")] + [
-                         ("half", "full"), ("clip-full", "bc")]:
+    if contrasts is None:
+        contrasts = [("minimum", r) for r in ("half", "full", "permuted", "zero", "bc", "clip-full")]
+        contrasts.extend([("half", "full"), ("clip-full", "bc")])
+    for left, right in contrasts:
         metrics = {}
         for name in ("success_rate", "pre_merge_timeout_rate", "timeout_rate", "missed_merge_rate", "collision_rate"):
             d = indicators[left][name].astype(int) - indicators[right][name].astype(int)
