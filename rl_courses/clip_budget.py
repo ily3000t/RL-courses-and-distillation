@@ -110,11 +110,14 @@ def holdout(protocol):
     reserved["label_controls"] = [asdict(s) for s in make_stress_holdout(reserved, 202612142, 96)]
     reserved["dose"] = protocol["stress"]
     for path in sorted(archive.glob("stage2-*/protocol.json")):
-        saved = read_json(path)["config"]
-        for name, scenes in saved.get("evaluation_catalogs", {}).items():
-            reserved[f"{path.parent.name}/{name}"] = scenes
-        if isinstance(saved.get("evaluation_catalog"), list):
-            reserved[path.parent.name] = saved["evaluation_catalog"]
+        document = read_json(path)
+        saved = document.get("config", document)
+        for field in ("catalog", "catalogs", "evaluation_catalogs"):
+            for name, scenes in saved.get(field, {}).items():
+                reserved[f"{path.parent.name}/{field}/{name}"] = scenes
+        for field in ("training_catalog", "evaluation_catalog"):
+            if field in saved:
+                reserved[f"{path.parent.name}/{field}"] = saved[field]
     return [asdict(s) for s in make_stress_holdout(reserved, STRESS_SEED, 96)]
 
 
