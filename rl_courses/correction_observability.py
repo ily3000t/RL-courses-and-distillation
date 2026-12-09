@@ -1,6 +1,7 @@
 """Can deployable observations distinguish helpful one-step teacher acceleration?"""
 import argparse
 from collections import Counter
+from importlib.metadata import version
 from pathlib import Path
 
 import numpy as np
@@ -103,7 +104,9 @@ def run(args):
     root=new_output(args.output)
     cfg={**source,"dose":str(args.dose.resolve()),"duration":str(args.duration.resolve()),
          "gate":GATE,"fold_seed":FOLD_SEED,"new_sumo_decisions":0,"new_teacher_queries":0}
-    write_json(root/"protocol.json",manifest(cfg,list(SEEDS),"cpu",False))
+    protocol = manifest(cfg, list(SEEDS), "cpu", False)
+    protocol["versions"]["scikit-learn"] = version("scikit-learn")
+    write_json(root / "protocol.json", protocol)
     def execute():
         report,predictions=evaluate(rows)
         write_json(root/"predictions.json",predictions)
