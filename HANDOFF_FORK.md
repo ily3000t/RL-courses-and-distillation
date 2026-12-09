@@ -35,3 +35,12 @@ All six checkpoints recorded zero stress collisions. For the primary contrast, s
 At equal incremental cost, switch minus stay was -9.17 points (-20.00 to 0.00), with four negative seeds and one tie. The stay branch fit 1,582–2,919 extra student decisions and the switch branch fit 2,048–3,163. Completing 5,000 extra student decisions required an average of 12,539 combined decisions for stay and 10,186 for switch. Charging the common parent and bank raises those figures to 30,438 and 28,086. The normal-start reference received 10,000 decisions and used uniform warmup through that checkpoint.
 
 Stay minus the untouched parent was -2.29 points (-16.25 to +9.79) in pressure traffic, and five additional successes in 120 ordinary Hard episodes. Prolonging downstream practice did not establish a general improvement under the tested budget.
+
+## Exploratory trajectory replay for seed 43
+
+A second run at `5721020` reproduced all 192 paired pressure episodes for this seed with identical outcomes, rewards and decision counts. The 90 switched timeouts all ended on `ramp_0` at the 80-second deadline. None entered the merge lane. Final speed was at most 0.128 m/s in every timeout. Under the stayed policy, 39 of these same scenarios ended in success and 51 in a missed merge. Zero accepted merge requests in these timeout episodes reflect a failure to reach the lane where requests are actionable. The evaluation shows where the learned behavior failed. It does not identify the SAC update or traffic feature responsible.
+
+```powershell
+& $python -B -m rl_courses.handoff_fork_trace --source runs/fork-v1 `
+    --seed 43 --output runs/fork-seed43-trace-reproduction
+```
