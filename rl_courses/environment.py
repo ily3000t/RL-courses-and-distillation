@@ -38,6 +38,17 @@ class EnvConfig:
             raise ValueError("Warm-up time must be nonnegative.")
 
 
+def simulator_path(path):
+    """SUMO/Netconvert on Windows require ordinary DOS or UNC filenames."""
+    resolved = Path(path).resolve()
+    value = resolved.as_posix()
+    if value.startswith("//?/UNC/"):
+        return Path("//" + value[len("//?/UNC/"):])
+    if value.startswith("//?/"):
+        return Path(value[len("//?/"):])
+    return resolved
+
+
 class MergeEnv(gym.Env):
     """The first action is acceleration. A positive second action requests merging."""
 
@@ -52,7 +63,7 @@ class MergeEnv(gym.Env):
         )
         work_dir.mkdir(parents=True, exist_ok=True)
         self._temp = TemporaryDirectory(prefix="sumo-", dir=work_dir)
-        self._folder = Path(self._temp.name).resolve()
+        self._folder = simulator_path(self._temp.name)
         self._connection = None
         try:
             self._sumo = self._binary("sumo")
@@ -69,7 +80,7 @@ class MergeEnv(gym.Env):
         return executable
 
     def _build_network(self):
-        inputs = Path(__file__).resolve().parents[1] / "network"
+        inputs = simulator_path(__file__).parents[1] / "network"
         result = self._folder / "merge.net.xml"
         subprocess.run([
             self._binary("netconvert"),
