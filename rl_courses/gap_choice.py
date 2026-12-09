@@ -88,7 +88,7 @@ def replay(env,scene,policy):
             elapsed+=1
         else:
             action=base
-        prefix.append(action.tolist())
+        prefix.append(action.copy())
         obs,_,end,timeout,info=env.step(action)
         if end or timeout:
             return {"eligible":False,"outcomes":[info["outcome"]]*3,"decisions":len(prefix),
