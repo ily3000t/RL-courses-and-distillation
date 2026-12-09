@@ -56,12 +56,16 @@ class Point:
     state: dict
 
 
-def trace(env, scene, policy):
+def distance_anchors(env, observation):
+    return [d for d in DISTANCES if not observation[4] and 0 <= observation[2] * 300 <= d]
+
+
+def trace(env, scene, policy, find_anchors=distance_anchors):
     observation, _ = env.reset(seed=scene.seed,options={"scene":scene})
     points, actions = {}, []
     while True:
-        for distance in DISTANCES:
-            if distance not in points and not observation[4] and 0 <= observation[2]*300 <= distance:
+        for distance in find_anchors(env, observation):
+            if distance not in points:
                 points[distance] = Point(observation.copy(),env.replay_state())
         action = policy(observation)
         actions.append(action.copy())

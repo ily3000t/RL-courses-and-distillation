@@ -138,6 +138,10 @@ class MergeEnv(gym.Env):
             ),
         }
 
+    @property
+    def ego_lane(self):
+        return self._connection.vehicle.getLaneID(EGO)
+
     def replay_state(self):
         """Read active traffic and the environment clock at a decision boundary."""
         if self._connection is None or self._episode_done:
