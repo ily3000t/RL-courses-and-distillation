@@ -1,0 +1,6 @@
+{
+  "suite": "stage3-small-policy-compare-v1",
+  "protocol_sha256": "642a4df37f1ddce26bdf2327508fe2b082a1a99a94102b590e7fa31e611efc5b",
+  "original_git_sha": "118001b1b74cd02e2a8a09fb2491b9f74a5258a4",
+  "historical_runner_sha256": "3e1568a48782094fe2387f8d256fb710b49cdbac0c0ab7cbab86079a12c99eea"
+}
