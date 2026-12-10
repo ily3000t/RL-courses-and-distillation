@@ -35,6 +35,19 @@ class TimingFamilyTest(unittest.TestCase):
                     self.assertEqual(observed,expected)
                     self.assertAlmostEqual(delta,TIMINGS[level] if expected["id"] in family["vehicles"] else 0)
 
+    def test_original_only_control_keeps_all_timing_tags_physically_identical(self):
+        config = EnvConfig()
+        eligible = (make_family(Scene("placebo", "hard", seed, 2000), config) for seed in range(20))
+        family = next(family for family in eligible if family)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "routes.xml"
+            write_routes(Scene(**family["parent"]), path, config.warmup_seconds, horizon(config))
+            original = path.read_bytes()
+            control = RouteEdits(())
+            for scene in variants(family).values():
+                control(scene, path, config.warmup_seconds, horizon(config))
+                self.assertEqual(path.read_bytes(), original)
+
     def test_calibration_requires_order_and_similar_width(self):
         readings = {name:{"center_s":30.0+i, "width_s":2.0} for i,name in enumerate(TIMINGS)}
         self.assertTrue(calibrated(readings))
