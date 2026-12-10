@@ -23,6 +23,7 @@ from .training import TrainingEnv
 from .warm_start import file_hash
 
 METHODS = ("failure", "uniform_timing", "paired_timing")
+FAMILY_ORIGINAL = "family_original"
 SEEDS = (72,73,74,75,76)
 BANK_SEED = 202612111
 STRESS_SEED = 202612112
@@ -111,6 +112,8 @@ class SavePoint(BaseCallback):
 
 def train_job(job):
     root, method, seed, shared_steps, bank_digest = job
+    if method not in (*METHODS, FAMILY_ORIGINAL):
+        raise ValueError(f"Unknown timing training arm: {method}")
     cfg = read_json(root/"protocol.json")["config"]
     online = cfg["online"]
     bank_path = root/"bank"/"bank.json"
@@ -139,7 +142,8 @@ def train_job(job):
         else:
             normal.observe(scene,info)
 
-    writer = RouteEdits(bank["families"])
+    # The original-only control keeps the same timing draws, but all tags resolve to the original XML.
+    writer = RouteEdits(() if method == FAMILY_ORIGINAL else bank["families"])
     env = TrainingEnv(MergeEnv(folder,env_cfg,route_writer=writer),pick,BLOCK,folder)
     env.observe_episode = observe
     try:
