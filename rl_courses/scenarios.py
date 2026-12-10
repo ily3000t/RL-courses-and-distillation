@@ -24,8 +24,18 @@ class Scene:
             raise ValueError("Scene seed must fit SUMO's nonnegative signed integer range.")
 
 
-def write_routes(scene: Scene, path: Path, warmup: float, horizon: float) -> None:
+def mainline_departures(scene: Scene, warmup: float, horizon: float):
     rng = np.random.default_rng(scene.seed)
+    departures = []
+    time = float(rng.exponential(3600 / scene.demand_vph))
+    while time < warmup + horizon + 5:
+        speed = float(rng.uniform(20, 29))
+        departures.append((time, f"traffic-{len(departures)+1}", speed))
+        time += float(rng.exponential(3600 / scene.demand_vph))
+    return departures
+
+
+def write_routes(scene: Scene, path: Path, warmup: float, horizon: float, *, departure_offsets=None) -> None:
     root = ET.Element("routes")
     ET.SubElement(root, "vType", id="traffic", length="5", sigma="0.5", maxSpeed="31",
                   speedFactor="1")
@@ -34,12 +44,19 @@ def write_routes(scene: Scene, path: Path, warmup: float, horizon: float) -> Non
     ET.SubElement(root, "route", id="through", edges="main merge out")
     ET.SubElement(root, "route", id="onramp", edges="ramp merge out")
 
+    traffic = mainline_departures(scene, warmup, horizon)
+    offsets = departure_offsets or {}
+    if any(not np.isfinite(value) for value in offsets.values()):
+        raise ValueError("Departure offsets must be finite.")
+    if offsets.keys() - {vehicle for _, vehicle, _ in traffic}:
+        raise ValueError("A departure edit names an unknown mainline vehicle.")
+    edited = [(time + offsets.get(vehicle, 0.0), vehicle, speed) for time, vehicle, speed in traffic]
+    if offsets:
+        times = [round(time, 3) for time, _, _ in edited]
+        if times[0] < 0 or any(left > right for left, right in zip(times, times[1:])):
+            raise ValueError("A departure edit must preserve the mainline order and nonnegative times.")
     departures = [(warmup, "ego", "agent", "onramp", 19.0)]
-    time = float(rng.exponential(3600 / scene.demand_vph))
-    while time < warmup + horizon + 5:
-        speed = float(rng.uniform(20, 29))
-        departures.append((time, f"traffic-{len(departures)}", "traffic", "through", speed))
-        time += float(rng.exponential(3600 / scene.demand_vph))
+    departures.extend((time, vehicle, "traffic", "through", speed) for time, vehicle, speed in edited)
     for depart, vehicle, kind, route, speed in sorted(departures):
         ET.SubElement(root, "vehicle", id=vehicle, type=kind, route=route,
                       depart=f"{depart:.3f}", departSpeed=f"{speed:.2f}")

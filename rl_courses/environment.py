@@ -43,9 +43,10 @@ class MergeEnv(gym.Env):
 
     metadata = {"render_modes": []}
 
-    def __init__(self, work_dir: Path, config: EnvConfig = EnvConfig(), *, trace_tick=None):
+    def __init__(self, work_dir: Path, config: EnvConfig = EnvConfig(), *, trace_tick=None, route_writer=write_routes):
         self.config = config
         self.trace_tick = trace_tick
+        self.route_writer = route_writer
         self.action_space = gym.spaces.Box(-1.0, 1.0, shape=(2,), dtype=np.float32)
         self.observation_space = gym.spaces.Box(
             -1.0, 1.0, shape=(len(OBSERVATION_FIELDS),), dtype=np.float32
@@ -99,8 +100,8 @@ class MergeEnv(gym.Env):
         self._episode_done = False
         config = self.config
         route_file = self._folder / "traffic.rou.xml"
-        write_routes(scene, route_file, config.warmup_seconds,
-                     config.sim_step * config.steps_per_action * config.max_decisions)
+        self.route_writer(scene, route_file, config.warmup_seconds,
+                          config.sim_step * config.steps_per_action * config.max_decisions)
         label = str(self._folder)
         arguments = [
             "--net-file", str(self._network), "--route-files", str(route_file),
