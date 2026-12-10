@@ -28,3 +28,16 @@ $archive = 'E:\Model Distillation\RL-courses-and-distillation\runs'
 ```
 
 Choose fresh output directories. The protocol freezes the environment, seeds, config, commands, input fingerprints and version information. Checkpoints, route variants and per-episode records stay under ignored runs directories.
+
+## Training results at `ac4b35b`
+
+The bank accepted seven medium and four hard families out of 24 training candidates. A bank scout consumed 1,327 decisions and 72 resets. Each timing arm therefore learned for 13,673 decisions per seed, including 7,000 ordinary blocks and 6,673 timing-block decisions. The failure baseline learned for 15,000. The paired sampler used nonuniform probabilities on 229 of 617 completed timing episodes across five seeds. Independent metrics summarize 2,400 normal-start episodes, including the equal-student-step baseline, with 243,389 evaluation decisions. No collision was observed in these evaluation panels.
+
+| Method | Independent pressure success / 480 | Pressure timeout / 480 | Ordinary Hard success / 120 |
+| --- | ---: | ---: | ---: |
+| Normal-start failure sampling | 183 | 265 | 82 |
+| Uniform timing | 228 | 217 | 91 |
+| Paired timing | 209 | 216 | 87 |
+| Failure sampling at the matched student checkpoint | 148 | 206 | 66 |
+
+Paired timing minus uniform timing was -3.96 percentage points on pressure scenes, with an exploratory crossed 95% interval of -10.83 to +2.08 and per-seed differences of -13, +2, -4, +3 and -7 successes. The advancement rule failed. Uniform timing minus normal failure sampling was +9.38 points at the same total decision budget (-7.29 to +27.71). The exploratory, equal-student-step contrast between the same two arms was +16.67 points (+4.17 to +29.79). Ordinary Hard point estimates have the same ordering among the three cost-matched arms. The screen used a uniformity and calibration condition that can itself select particular original scenarios. To attribute the signal to changing vehicle timing, a future study needs an arm that samples only the original member of the same families at the same frequency.
