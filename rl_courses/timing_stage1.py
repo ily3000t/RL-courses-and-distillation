@@ -23,7 +23,7 @@ from .timing_train import FAMILY_ORIGINAL
 from .warm_start import file_hash
 
 SEEDS = (42, 43, 44, 45, 46)
-STRESS_SEED = 202612115
+STRESS_SEED = 202612116
 STRESS_COUNT = 96
 STUDENT_STEPS = 120_000
 SAMPLING_STEPS = 500
