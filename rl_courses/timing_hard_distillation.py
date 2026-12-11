@@ -257,7 +257,7 @@ def aggregate(root, cfg):
         "retention": {student: metrics[student]["success_rate"] / metrics[teacher]["success_rate"]
                       if metrics[teacher]["success_rate"] else None for teacher, student in TEACHERS.items()},
         "actor_parameters": {arm: TEACHER_PARAMETERS if arm in TEACHERS else SMALL_PARAMETERS for arm in ARMS},
-        "timing_teacher_advantage_transferred": (
+        "supports_timing_bc_advantage": (
             primary["difference_pp"] >= cfg["minimum_gain_pp"] and primary["exploratory_95_pp"][0] > 0
             and metrics["timing_bc"]["collision_rate"] <= metrics["plr_bc"]["collision_rate"]),
         "provenance": provenance, "costs": costs, "protocol_sha256": file_hash(root / "protocol.json"),
