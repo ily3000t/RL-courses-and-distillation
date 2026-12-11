@@ -110,7 +110,7 @@ class SavePoint(BaseCallback):
         return True
 
 
-def train_job(job):
+def train_job(job, *, attempt=None, final_only=False):
     root, method, seed, shared_steps, bank_digest = job
     if method not in (*METHODS, FAMILY_ORIGINAL):
         raise ValueError(f"Unknown timing training arm: {method}")
@@ -120,7 +120,7 @@ def train_job(job):
     if file_hash(bank_path)!=bank_digest:
         raise ValueError("Calibrated bank changed.")
     bank = read_json(bank_path)
-    folder = new_output(root/method/f"seed-{seed}")
+    folder = new_output(attempt if attempt is not None else root/method/f"seed-{seed}")
     torch.set_num_threads(1)
     base = [Scene(**s) for s in cfg["base_train"]]
     normal = MergeCurriculumSampler(base,seed,**online["merge_curriculum"])
@@ -170,14 +170,24 @@ def train_job(job):
     finally:
         env.close()
 
+    evaluate_job(folder, cfg, final_only=final_only)
+    print(f"Finished {method} seed {seed}",flush=True)
+
+
+def evaluate_job(folder, cfg, *, final_only=False):
+    digests = read_json(folder/"training.json")["checkpoints"]
+    labels = ("final.zip",) if final_only else tuple(digests)
+    for label in labels:
+        if file_hash(folder/label) != digests[label]:
+            raise ValueError(f"Checkpoint changed before evaluation: {folder/label}")
+    env_cfg = EnvConfig(**cfg["online"]["environment"])
     panels = {k:[Scene(**s) for s in values] for k,values in cfg["panels"].items()}
     results = {}
     with MergeEnv(folder,env_cfg) as evaluation:
-        for label in digests:
+        for label in labels:
             policy = SAC.load(folder/label,device="cpu")
             results[label] = {k:evaluate(policy,evaluation,scenes)[1] for k,scenes in panels.items()}
     write_json(folder/"evaluation.json",results)
-    print(f"Finished {method} seed {seed}",flush=True)
 
 
 def report(root,cfg,bank_digest):
